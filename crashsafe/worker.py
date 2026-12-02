@@ -26,11 +26,26 @@ class Worker:
         self.settings = settings
         self.crash_at = crash_at
 
+    async def reclaim(self) -> list[tuple[str, dict[str, str]]]:
+        _next_id, entries, *_deleted = await self.r.xautoclaim(
+            STREAM,
+            GROUP,
+            self.name,
+            min_idle_time=self.settings.reclaim_idle_ms,
+            start_id="0-0",
+            count=self.settings.batch,
+        )
+        return entries
+
     async def step(self) -> int:
+        handled = 0
+        if self.settings.fix_reclaim:
+            for entry_id, fields in await self.reclaim():
+                await self._handle(entry_id, fields)
+                handled += 1
         resp = await self.r.xreadgroup(
             GROUP, self.name, {STREAM: ">"}, count=self.settings.batch, block=100
         )
-        handled = 0
         for _stream, entries in resp or []:
             for entry_id, fields in entries:
                 await self._handle(entry_id, fields)
