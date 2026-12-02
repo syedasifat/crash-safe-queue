@@ -1,0 +1,57 @@
+import asyncio
+from typing import Literal
+
+from redis.asyncio import Redis
+
+from crashsafe.handler import PoisonError, apply
+from crashsafe.jobs import Job
+from crashsafe.settings import Settings
+from crashsafe.streams import GROUP, STREAM
+
+
+class SimulatedCrash(Exception):
+    pass
+
+
+class Worker:
+    def __init__(
+        self,
+        r: Redis,
+        name: str,
+        settings: Settings,
+        crash_at: Literal["before_apply", "after_apply"] | None = None,
+    ) -> None:
+        self.r = r
+        self.name = name
+        self.settings = settings
+        self.crash_at = crash_at
+
+    async def step(self) -> int:
+        resp = await self.r.xreadgroup(
+            GROUP, self.name, {STREAM: ">"}, count=self.settings.batch, block=100
+        )
+        handled = 0
+        for _stream, entries in resp or []:
+            for entry_id, fields in entries:
+                await self._handle(entry_id, fields)
+                handled += 1
+        return handled
+
+    async def _handle(self, entry_id: str, fields: dict[str, str]) -> None:
+        job = Job.from_fields(fields)
+        pause = self.settings.work_ms / 1000
+        await asyncio.sleep(pause)
+        if self.crash_at == "before_apply":
+            raise SimulatedCrash(self.name)
+        try:
+            await apply(self.r, job, self.settings.fix_idempotent)
+        except PoisonError:
+            return
+        if self.crash_at == "after_apply":
+            raise SimulatedCrash(self.name)
+        await asyncio.sleep(pause)
+        await self.r.xack(STREAM, GROUP, entry_id)
+
+    async def run(self, stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            await self.step()
