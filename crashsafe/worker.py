@@ -9,6 +9,20 @@ from crashsafe.settings import Settings
 from crashsafe.streams import DEAD, GROUP, STREAM
 
 
+async def trim(r: Redis) -> int:
+    pending = await r.xpending(STREAM, GROUP)
+    if pending["pending"]:
+        minid = pending["min"]
+    else:
+        groups = await r.xinfo_groups(STREAM)
+        last = next(g["last-delivered-id"] for g in groups if g["name"] == GROUP)
+        if last == "0-0":
+            return 0
+        ms, seq = last.split("-")
+        minid = f"{ms}-{int(seq) + 1}"
+    return await r.xtrim(STREAM, minid=minid, approximate=False)
+
+
 class SimulatedCrash(Exception):
     pass
 
@@ -26,6 +40,7 @@ class Worker:
         self.settings = settings
         self.crash_at = crash_at
         self.last_errors: dict[str, str] = {}
+        self.handled_total = 0
 
     async def reclaim(self) -> list[tuple[str, dict[str, str]]]:
         _next_id, entries, *_deleted = await self.r.xautoclaim(
@@ -54,6 +69,11 @@ class Worker:
             for entry_id, fields in entries:
                 await self._handle(entry_id, fields)
                 handled += 1
+        if self.settings.fix_trim and handled:
+            before = self.handled_total
+            self.handled_total += handled
+            if self.handled_total // 100 > before // 100:
+                await trim(self.r)
         return handled
 
     async def _dead_letter(self, entry_id: str, fields: dict[str, str]) -> bool:
