@@ -6,7 +6,7 @@ from redis.asyncio import Redis
 from crashsafe.handler import PoisonError, apply
 from crashsafe.jobs import Job
 from crashsafe.settings import Settings
-from crashsafe.streams import GROUP, STREAM
+from crashsafe.streams import DEAD, GROUP, STREAM
 
 
 class SimulatedCrash(Exception):
@@ -25,6 +25,7 @@ class Worker:
         self.name = name
         self.settings = settings
         self.crash_at = crash_at
+        self.last_errors: dict[str, str] = {}
 
     async def reclaim(self) -> list[tuple[str, dict[str, str]]]:
         _next_id, entries, *_deleted = await self.r.xautoclaim(
@@ -41,6 +42,9 @@ class Worker:
         handled = 0
         if self.settings.fix_reclaim:
             for entry_id, fields in await self.reclaim():
+                if self.settings.fix_dead_letter and await self._dead_letter(entry_id, fields):
+                    handled += 1
+                    continue
                 await self._handle(entry_id, fields)
                 handled += 1
         resp = await self.r.xreadgroup(
@@ -52,6 +56,17 @@ class Worker:
                 handled += 1
         return handled
 
+    async def _dead_letter(self, entry_id: str, fields: dict[str, str]) -> bool:
+        pending = await self.r.xpending_range(STREAM, GROUP, entry_id, entry_id, 1)
+        if not pending or pending[0]["times_delivered"] <= self.settings.max_deliveries:
+            return False
+        error = self.last_errors.pop(entry_id, "max deliveries")
+        async with self.r.pipeline(transaction=True) as pipe:
+            pipe.xadd(DEAD, {**fields, "deliveries": pending[0]["times_delivered"], "error": error})
+            pipe.xack(STREAM, GROUP, entry_id)
+            await pipe.execute()
+        return True
+
     async def _handle(self, entry_id: str, fields: dict[str, str]) -> None:
         job = Job.from_fields(fields)
         pause = self.settings.work_ms / 1000
@@ -60,12 +75,14 @@ class Worker:
             raise SimulatedCrash(self.name)
         try:
             await apply(self.r, job, self.settings.fix_idempotent)
-        except PoisonError:
+        except PoisonError as exc:
+            self.last_errors[entry_id] = str(exc)
             return
         if self.crash_at == "after_apply":
             raise SimulatedCrash(self.name)
         await asyncio.sleep(pause)
         await self.r.xack(STREAM, GROUP, entry_id)
+        self.last_errors.pop(entry_id, None)
 
     async def run(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
