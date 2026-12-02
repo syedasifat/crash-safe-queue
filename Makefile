@@ -1,7 +1,7 @@
 .PHONY: up down test lint chaos
 
 up:
-	docker compose up -d redis
+	docker compose up -d --wait redis
 
 down:
 	docker compose down

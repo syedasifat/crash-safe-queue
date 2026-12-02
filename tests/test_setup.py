@@ -13,7 +13,10 @@ def test_from_env_reads_switches(monkeypatch):
 
 def test_reclaim_idle_must_exceed_work_time():
     with pytest.raises(ValueError, match="reclaim_idle_ms"):
-        Settings(reclaim_idle_ms=20, work_ms=2)
+        Settings(reclaim_idle_ms=80, work_ms=2, batch=10)
+    with pytest.raises(ValueError, match="reclaim_idle_ms"):
+        Settings(reclaim_idle_ms=1000, work_ms=60, batch=10)
+    Settings(reclaim_idle_ms=1000, work_ms=5, batch=10)
 
 
 async def test_ensure_group_twice_is_safe(r):

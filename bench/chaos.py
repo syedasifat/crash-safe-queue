@@ -303,7 +303,7 @@ def results_md(rows: list[Row], machine: str, now: datetime) -> str:
             "",
             '"Good jobs dead-lettered" counts good jobs that reached the delivery limit '
             f"because the kills hit them more than {Settings().max_deliveries} times. "
-            "The dead letter counts every delivery, also one that a crash ended. "
+            "The count includes a delivery that a crash ended. "
             "These jobs are not lost: they wait in `jobs:dead` for a person to check them.",
             "",
             "For scenario 4, stream memory is `MEMORY USAGE jobs SAMPLES 0` after the run. "

@@ -24,7 +24,7 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         key="2",
         problem="A job always fails (poison)",
-        fix="Dead-letter after 3 deliveries",
+        fix="Dead-letter on the 4th delivery (MAX_DELIVERIES=3)",
         switch="FIX_DEAD_LETTER",
         base={"FIX_RECLAIM": "1"},
         poison_every=100,

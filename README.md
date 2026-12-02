@@ -7,10 +7,10 @@ Each fix has an on/off switch. `make chaos` starts worker processes, kills them 
 <!-- results:start -->
 | # | Problem | Fix | Measure | Fix off | Fix on |
 |---|---|---|---|---|---|
-| 1 | A worker dies in the middle of a job | Reclaim idle entries with XAUTOCLAIM (`FIX_RECLAIM`) | Jobs not done | 87 (timed out) | 0 |
-| 2 | A job always fails (poison) | Dead-letter after 3 deliveries (`FIX_DEAD_LETTER`) | Poison deliveries | 2,531 (timed out) | 200 |
-| 3 | A job is applied twice after a reclaim | Atomic apply that skips a known job id (`FIX_IDEMPOTENT`) | Duplicate applies | 9 | 0 |
-| 4 | The stream is never trimmed | XTRIM MINID below the oldest pending id (`FIX_TRIM`) | Stream memory (`MEMORY USAGE`), stream length | 587.2 KiB stream memory (20,000 entries) | 11.6 KiB stream memory (1 entry) |
+| 1 | A worker dies in the middle of a job | Reclaim idle entries with XAUTOCLAIM (`FIX_RECLAIM`) | Jobs not done | 98 (timed out) | 0 |
+| 2 | A job always fails (poison) | Dead-letter on the 4th delivery (MAX_DELIVERIES=3) (`FIX_DEAD_LETTER`) | Poison deliveries | 2,541 (timed out) | 200 |
+| 3 | A job is applied twice after a reclaim | Atomic apply that skips a known job id (`FIX_IDEMPOTENT`) | Duplicate applies | 11 | 0 |
+| 4 | The stream is never trimmed | XTRIM MINID below the oldest pending id (`FIX_TRIM`) | Stream memory (`MEMORY USAGE`), stream length | 587.9 KiB stream memory (20,000 entries) | 15.0 KiB stream memory (141 entries) |
 <!-- results:end -->
 
 The full table (seconds, reclaimed entries, good jobs dead-lettered, `used_memory`) and the machine details are in [RESULTS.md](RESULTS.md). The [case study](CASE_STUDY.md) explains each problem, how to detect it, and the fix.
@@ -21,8 +21,8 @@ You need Docker and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 make up      # start Redis 7 on port 56379
-make chaos   # kill workers on purpose, measure each fix off and on, write RESULTS.md
-make test    # prove each fix with a deterministic, in-process crash
+make chaos   # about 4 minutes; flushes database 0 of the demo Redis; kills workers, measures each fix off and on, writes RESULTS.md
+make test    # prove the fixes with deterministic, in-process tests
 ```
 
 Redis listens on port `56379`, so the demo does not conflict with other local Redis servers. The tests use logical database 15 and flush it before each test.
@@ -34,7 +34,7 @@ Each environment variable turns on one fix. The default is `0` (unsafe).
 | Variable | Fix |
 |---|---|
 | `FIX_RECLAIM` | Live workers take over idle pending entries with `XAUTOCLAIM`. |
-| `FIX_DEAD_LETTER` | An entry that exceeds `MAX_DELIVERIES` (default 3) moves to `jobs:dead`. |
+| `FIX_DEAD_LETTER` | An entry that exceeds `MAX_DELIVERIES` (default 3) moves to `jobs:dead`. Needs `FIX_RECLAIM=1`. |
 | `FIX_IDEMPOTENT` | A Lua script applies the job and records its id in one atomic step, and skips a known id. |
 | `FIX_TRIM` | The worker trims the stream with `XTRIM MINID` below the oldest pending id. |
 
@@ -56,7 +56,7 @@ The queue gives at-least-once delivery: a job that a worker takes is delivered a
 ```
 crashsafe/    worker, handler, job model, settings
 bench/        scenarios and the chaos runner
-tests/        pytest: each fix is proved with a deterministic crash
+tests/        pytest: deterministic in-process tests for each fix
 ```
 
 ## License

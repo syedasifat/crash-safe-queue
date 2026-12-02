@@ -19,8 +19,8 @@ class Settings:
     batch: int = 10
 
     def __post_init__(self) -> None:
-        if self.reclaim_idle_ms <= self.work_ms * 10:
-            raise ValueError("reclaim_idle_ms must be greater than work_ms * 10")
+        if self.reclaim_idle_ms <= 4 * self.batch * self.work_ms:
+            raise ValueError("reclaim_idle_ms must be greater than 4 * batch * work_ms")
 
     @classmethod
     def from_env(cls) -> "Settings":
