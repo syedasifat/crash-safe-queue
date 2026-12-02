@@ -6,7 +6,7 @@ from redis.asyncio import Redis
 from crashsafe.handler import PoisonError, apply
 from crashsafe.jobs import Job
 from crashsafe.settings import Settings
-from crashsafe.streams import DEAD, GROUP, STREAM
+from crashsafe.streams import DEAD, GROUP, RECLAIMED, STREAM
 
 
 async def trim(r: Redis) -> int:
@@ -51,6 +51,8 @@ class Worker:
             start_id="0-0",
             count=self.settings.batch,
         )
+        if entries:
+            await self.r.incrby(RECLAIMED, len(entries))
         return entries
 
     async def step(self) -> int:

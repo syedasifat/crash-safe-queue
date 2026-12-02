@@ -7,6 +7,7 @@ DEAD = "jobs:dead"
 LEDGER = "ledger"  # hash: job id -> amount
 APPLIES = "applies"  # hash: job id -> apply count
 TOTAL = "total"  # int
+RECLAIMED = "reclaimed"  # int: entries taken over with XAUTOCLAIM
 
 
 async def ensure_group(r: Redis) -> None:
