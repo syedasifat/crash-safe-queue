@@ -17,6 +17,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from bench.scenarios import SCENARIOS, Scenario
 from crashsafe.jobs import produce
+from crashsafe.settings import Settings
 from crashsafe.streams import APPLIES, DEAD, GROUP, LEDGER, RECLAIMED, STREAM, ensure_group
 
 REDIS_URL = "redis://localhost:56379/0"
@@ -301,7 +302,7 @@ def results_md(rows: list[Row], machine: str, now: datetime) -> str:
             "A value above 0 in a fix-on run shows that the kills hit jobs in progress.",
             "",
             '"Good jobs dead-lettered" counts good jobs that reached the delivery limit '
-            "because the kills hit them more than 3 times. "
+            f"because the kills hit them more than {Settings().max_deliveries} times. "
             "The dead letter counts every delivery, also one that a crash ended. "
             "These jobs are not lost: they wait in `jobs:dead` for a person to check them.",
             "",
