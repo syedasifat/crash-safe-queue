@@ -10,12 +10,12 @@ from crashsafe.streams import DEAD, GROUP, STREAM
 
 
 async def trim(r: Redis) -> int:
+    groups = await r.xinfo_groups(STREAM)
+    last = next(g["last-delivered-id"] for g in groups if g["name"] == GROUP)
     pending = await r.xpending(STREAM, GROUP)
     if pending["pending"]:
         minid = pending["min"]
     else:
-        groups = await r.xinfo_groups(STREAM)
-        last = next(g["last-delivered-id"] for g in groups if g["name"] == GROUP)
         if last == "0-0":
             return 0
         ms, seq = last.split("-")
